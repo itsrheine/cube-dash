@@ -340,7 +340,110 @@ function drawLasers(ctx: CanvasRenderingContext2D, state: GameState): void {
   }
 }
 
+function drawLava(ctx: CanvasRenderingContext2D, state: GameState): void {
+  const f = state.frame;
+  const groundH = CANVAS_HEIGHT - GROUND_Y;
+
+  ctx.save();
+
+  // Dark molten rock base
+  ctx.fillStyle = "#1a0400";
+  ctx.fillRect(0, GROUND_Y, CANVAS_WIDTH, groundH);
+
+  // Flowing lava rivers — horizontal bands moving left
+  const riverCount = 4;
+  const riverH = 10;
+  for (let r = 0; r < riverCount; r++) {
+    const ry = GROUND_Y + 14 + r * 18;
+    const shift = ((f * (1.2 + r * 0.4) + r * 80) % CANVAS_WIDTH);
+    const riverGrad = ctx.createLinearGradient(0, ry, CANVAS_WIDTH, ry);
+    riverGrad.addColorStop(0, "rgba(255,80,0,0)");
+    riverGrad.addColorStop(0.15, r % 2 === 0 ? "rgba(255,140,0,0.85)" : "rgba(255,60,0,0.75)");
+    riverGrad.addColorStop(0.5, r % 2 === 0 ? "rgba(255,200,50,0.95)" : "rgba(255,100,0,0.9)");
+    riverGrad.addColorStop(0.85, r % 2 === 0 ? "rgba(255,140,0,0.85)" : "rgba(255,60,0,0.75)");
+    riverGrad.addColorStop(1, "rgba(255,80,0,0)");
+    ctx.save();
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = riverGrad;
+    // draw two copies for seamless scroll
+    ctx.fillRect(-shift, ry, CANVAS_WIDTH, riverH);
+    ctx.fillRect(CANVAS_WIDTH - shift, ry, CANVAS_WIDTH, riverH);
+    ctx.restore();
+  }
+
+  // Animated surface wave — undulates at the very top
+  const waveAmp = 3;
+  const waveFreq = 0.018;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  for (let x = 0; x <= CANVAS_WIDTH; x += 4) {
+    const wave = Math.sin(x * waveFreq + f * 0.07) * waveAmp
+                + Math.sin(x * waveFreq * 2.3 - f * 0.04) * (waveAmp * 0.4);
+    ctx.lineTo(x, GROUND_Y + wave);
+  }
+  ctx.lineTo(CANVAS_WIDTH, CANVAS_HEIGHT);
+  ctx.lineTo(0, CANVAS_HEIGHT);
+  ctx.closePath();
+  const surfaceGrad = ctx.createLinearGradient(0, GROUND_Y - 2, 0, GROUND_Y + 20);
+  surfaceGrad.addColorStop(0, "#ff8c00");
+  surfaceGrad.addColorStop(0.4, "#ff4500");
+  surfaceGrad.addColorStop(1, "#7f1200");
+  ctx.fillStyle = surfaceGrad;
+  ctx.fill();
+  ctx.restore();
+
+  // Lava glow rising from surface
+  const glowGrad = ctx.createLinearGradient(0, GROUND_Y - 18, 0, GROUND_Y + 6);
+  glowGrad.addColorStop(0, "rgba(255,80,0,0)");
+  glowGrad.addColorStop(0.5, "rgba(255,120,0,0.22)");
+  glowGrad.addColorStop(1, "rgba(255,160,0,0.55)");
+  ctx.fillStyle = glowGrad;
+  ctx.fillRect(0, GROUND_Y - 18, CANVAS_WIDTH, 24);
+
+  // Bubbles — deterministic from frame so they animate smoothly
+  const bubbleSeeds = [0.13, 0.27, 0.41, 0.55, 0.68, 0.79, 0.91];
+  for (let i = 0; i < bubbleSeeds.length; i++) {
+    const bx = (bubbleSeeds[i] * CANVAS_WIDTH + f * (0.6 + i * 0.2)) % CANVAS_WIDTH;
+    const lifeCycle = (f * 0.04 + i * 1.3) % 1;
+    if (lifeCycle > 0.75) continue; // hidden between pops
+    const bRadius = 2 + lifeCycle * 5;
+    const by = GROUND_Y + 4 + lifeCycle * 6;
+    const alpha = lifeCycle < 0.5 ? lifeCycle * 2 : 1 - (lifeCycle - 0.5) * 4;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha) * 0.9;
+    ctx.beginPath();
+    ctx.arc(bx, by, bRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = i % 2 === 0 ? "#ffb347" : "#ff6600";
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = "#ff6600";
+    ctx.shadowBlur = 6;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Bright edge line at the top of the lava surface
+  ctx.save();
+  ctx.strokeStyle = "#ffd700";
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = "#ffb300";
+  ctx.shadowBlur = 12;
+  ctx.globalAlpha = 0.6 + 0.4 * Math.abs(Math.sin(f * 0.05));
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  ctx.lineTo(CANVAS_WIDTH, GROUND_Y);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+}
+
 function drawGround(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
+  if (state.level === 3) {
+    drawLava(ctx, state);
+    return;
+  }
+
   ctx.fillStyle = theme.groundFill;
   ctx.fillRect(0, GROUND_Y, CANVAS_WIDTH, CANVAS_HEIGHT - GROUND_Y);
 
