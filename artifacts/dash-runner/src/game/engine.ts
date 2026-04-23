@@ -15,11 +15,13 @@ import {
   GameState,
   Obstacle,
   BgElement,
+  Laser,
   Star,
 } from "./constants";
 
 let coinIdCounter = 0;
 let powerupIdCounter = 0;
+let laserIdCounter = 0;
 
 function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -90,6 +92,7 @@ export function makeInitialState(highScore: number): GameState {
     levelUpTimer: 0,
     lightningTimer: 0,
     lightningX: 0,
+    lasers: [],
   };
 }
 
@@ -252,6 +255,22 @@ function spawnPowerup(state: GameState): void {
   });
 }
 
+function spawnLaser(state: GameState): void {
+  laserIdCounter++;
+  const type: "floor" | "mid" = Math.random() < 0.55 ? "floor" : "mid";
+  const y = type === "floor"
+    ? GROUND_Y - 18          // sweeps through standing player — must jump
+    : GROUND_Y - 120;        // sweeps through jumping player — must stay grounded
+  state.lasers.push({
+    id: laserIdCounter,
+    y,
+    type,
+    state: "warning",
+    warningFrames: 70,
+    firingFrames: 45,
+  });
+}
+
 function rectsOverlap(
   ax: number, ay: number, aw: number, ah: number,
   bx: number, by: number, bw: number, bh: number,
@@ -393,6 +412,25 @@ export function tick(state: GameState): GameState {
     spawnPowerup(s);
   }
 
+  if (s.level === 5) {
+    if (s.frame % 220 === 0 && s.lasers.length < 2) {
+      spawnLaser(s);
+    }
+    s.lasers = s.lasers
+      .map(laser => {
+        if (laser.state === "warning") {
+          const wf = laser.warningFrames - 1;
+          if (wf <= 0) return { ...laser, state: "firing" as const, warningFrames: 0 };
+          return { ...laser, warningFrames: wf };
+        } else {
+          return { ...laser, firingFrames: laser.firingFrames - 1 };
+        }
+      })
+      .filter(laser => !(laser.state === "firing" && laser.firingFrames <= 0));
+  } else {
+    s.lasers = [];
+  }
+
   const px = s.playerX;
   const py = s.playerY;
 
@@ -461,6 +499,41 @@ export function tick(state: GameState): GameState {
             }
           }
         }
+      }
+    }
+  }
+
+  if (!s.dead && s.invincibleTimer === 0) {
+    for (const laser of s.lasers) {
+      if (laser.state !== "firing") continue;
+      const BEAM_HALF = 10;
+      const beamTop = laser.y - BEAM_HALF;
+      const beamBot = laser.y + BEAM_HALF;
+      const playerTop = py;
+      const playerBot = py + PLAYER_SIZE;
+      if (playerTop < beamBot && playerBot > beamTop) {
+        if (s.hasShield) {
+          s.hasShield = false;
+          s.shieldTimer = 0;
+          s.invincibleTimer = 90;
+          s.shakeTimer = 15;
+          spawnParticles(s, px + PLAYER_SIZE / 2, py + PLAYER_SIZE / 2, 16, [COLORS.shieldGlow, COLORS.shield, "#fff"]);
+        } else {
+          s.lives--;
+          s.combo = 0;
+          s.shakeTimer = 25;
+          s.invincibleTimer = 90;
+          spawnParticles(s, px + PLAYER_SIZE / 2, py + PLAYER_SIZE / 2, 28, ["#facc15", "#fef08a", "#fff", "#f59e0b"]);
+          if (s.lives <= 0) {
+            s.dead = true;
+            s.running = false;
+            if (s.score > s.highScore) {
+              s.highScore = s.score;
+              localStorage.setItem("dashrunner_highscore", String(s.highScore));
+            }
+          }
+        }
+        break;
       }
     }
   }

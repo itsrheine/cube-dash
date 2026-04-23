@@ -142,6 +142,15 @@ export const LEVEL_THEMES: LevelTheme[] = [
   },
 ];
 
+export interface Laser {
+  id: number;
+  y: number;
+  type: "floor" | "mid";
+  state: "warning" | "firing";
+  warningFrames: number;
+  firingFrames: number;
+}
+
 export type ObstacleType = "spike" | "spike_group" | "platform" | "high_spike" | "double_spike" | "triple_spike" | "stacked";
 export type PowerupType = "coin" | "heart" | "shield";
 
@@ -230,4 +239,5 @@ export interface GameState {
   levelUpTimer: number;
   lightningTimer: number;
   lightningX: number;
+  lasers: Laser[];
 }

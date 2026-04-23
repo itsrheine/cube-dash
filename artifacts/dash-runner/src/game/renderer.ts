@@ -27,6 +27,7 @@ export function drawGame(ctx: CanvasRenderingContext2D, state: GameState): void 
   drawStars(ctx, state, theme);
   if (state.level === 5 && state.lightningTimer > 0) drawLightning(ctx, state);
   drawGround(ctx, state, theme);
+  drawLasers(ctx, state);
   drawObstacles(ctx, state, theme);
   drawCoins(ctx, state);
   drawPowerups(ctx, state);
@@ -228,6 +229,115 @@ function drawLightning(ctx: CanvasRenderingContext2D, state: GameState): void {
   }
   ctx.stroke();
   ctx.restore();
+}
+
+function drawLasers(ctx: CanvasRenderingContext2D, state: GameState): void {
+  for (const laser of state.lasers) {
+    ctx.save();
+
+    if (laser.state === "warning") {
+      const pulse = 0.4 + 0.6 * Math.abs(Math.sin(laser.warningFrames * 0.25));
+
+      ctx.globalAlpha = 0.2 + pulse * 0.5;
+      ctx.strokeStyle = laser.type === "floor" ? "#facc15" : "#a78bfa";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -state.frame * 2;
+      ctx.shadowColor = laser.type === "floor" ? "#facc15" : "#a78bfa";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(0, laser.y);
+      ctx.lineTo(CANVAS_WIDTH, laser.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const label = laser.type === "floor" ? "JUMP!" : "STAY LOW!";
+      const labelColor = laser.type === "floor" ? "#facc15" : "#c084fc";
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.beginPath();
+      ctx.roundRect(CANVAS_WIDTH / 2 - 48, laser.y - 26, 96, 22, 6);
+      ctx.fill();
+      ctx.fillStyle = labelColor;
+      ctx.font = "bold 13px 'Inter', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = labelColor;
+      ctx.shadowBlur = 8;
+      ctx.fillText(label, CANVAS_WIDTH / 2, laser.y - 15);
+
+      const barW = 100;
+      const barFill = (1 - laser.warningFrames / 70) * barW;
+      ctx.globalAlpha = 0.7;
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.beginPath();
+      ctx.roundRect(CANVAS_WIDTH / 2 - barW / 2, laser.y + 8, barW, 5, 2);
+      ctx.fill();
+      ctx.fillStyle = labelColor;
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.roundRect(CANVAS_WIDTH / 2 - barW / 2, laser.y + 8, barFill, 5, 2);
+      ctx.fill();
+
+      const emitterW = 18;
+      const emitterH = 22;
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = "rgba(20,20,40,0.95)";
+      ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.roundRect(CANVAS_WIDTH - emitterW, laser.y - emitterH / 2, emitterW, emitterH, 4);
+      ctx.fill();
+      ctx.strokeStyle = labelColor;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+    } else {
+      const intense = 0.85 + 0.15 * Math.sin(state.frame * 0.8);
+
+      ctx.globalAlpha = intense;
+      const beamGrad = ctx.createLinearGradient(0, laser.y - 10, 0, laser.y + 10);
+      beamGrad.addColorStop(0, "rgba(255,255,200,0)");
+      beamGrad.addColorStop(0.3, laser.type === "floor" ? "rgba(255,230,0,0.9)" : "rgba(180,100,255,0.9)");
+      beamGrad.addColorStop(0.5, laser.type === "floor" ? "#fffde7" : "#f0e6ff");
+      beamGrad.addColorStop(0.7, laser.type === "floor" ? "rgba(255,230,0,0.9)" : "rgba(180,100,255,0.9)");
+      beamGrad.addColorStop(1, "rgba(255,255,200,0)");
+
+      ctx.shadowColor = laser.type === "floor" ? "#facc15" : "#a855f7";
+      ctx.shadowBlur = 28;
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(0, laser.y - 10, CANVAS_WIDTH, 20);
+
+      ctx.shadowBlur = 50;
+      ctx.strokeStyle = laser.type === "floor" ? "#fff9c4" : "#ede9fe";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, laser.y);
+      ctx.lineTo(CANVAS_WIDTH, laser.y);
+      ctx.stroke();
+
+      const emitterW = 22;
+      const emitterH = 28;
+      const emitterGrad = ctx.createRadialGradient(
+        CANVAS_WIDTH - emitterW / 2, laser.y, 2,
+        CANVAS_WIDTH - emitterW / 2, laser.y, emitterH
+      );
+      emitterGrad.addColorStop(0, laser.type === "floor" ? "#fffde7" : "#f5f3ff");
+      emitterGrad.addColorStop(1, laser.type === "floor" ? "#ca8a04" : "#7c3aed");
+      ctx.fillStyle = emitterGrad;
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = laser.type === "floor" ? "#facc15" : "#a855f7";
+      ctx.beginPath();
+      ctx.roundRect(CANVAS_WIDTH - emitterW, laser.y - emitterH / 2, emitterW, emitterH, 4);
+      ctx.fill();
+
+      const flickerAlpha = 0.06 + 0.04 * Math.sin(state.frame * 3);
+      ctx.globalAlpha = flickerAlpha;
+      ctx.fillStyle = laser.type === "floor" ? "#facc15" : "#a855f7";
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+
+    ctx.restore();
+  }
 }
 
 function drawGround(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
