@@ -25,3 +25,16 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+
+## Artifacts
+
+### Dash Runner (`artifacts/dash-runner`)
+- **Type**: react-vite, frontend-only (no backend)
+- **Preview**: `/` (root)
+- **Description**: A 2D endless runner game blending Geometry Dash (rhythm obstacles) and Super Mario (platformer feel)
+- **Key files**:
+  - `src/game/constants.ts` — all types, interfaces, and game constants
+  - `src/game/engine.ts` — game state machine (tick loop, physics, spawning, collisions)
+  - `src/game/renderer.ts` — canvas 2D renderer (background, player, obstacles, HUD, screens)
+  - `src/App.tsx` — React wrapper with canvas, input handling, game loop
+- **Features**: Double jump, lives system, shield powerup, coin collecting, combo multiplier, increasing difficulty levels, particle effects, high score persistence
