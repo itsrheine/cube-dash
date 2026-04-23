@@ -172,9 +172,10 @@ class MusicEngine {
     const track = TRACKS[level - 1];
     const now = ctx.currentTime;
 
+    const startAt = now + 0.05; // small buffer so t=0 notes aren't dropped
     this.voices = [
-      { notes: track.melody, wave: track.melodyWave, vol: track.melodyVol, index: 0, nextTime: now },
-      { notes: track.bass,   wave: track.bassWave,   vol: track.bassVol,   index: 0, nextTime: now },
+      { notes: track.melody, wave: track.melodyWave, vol: track.melodyVol, index: 0, nextTime: startAt },
+      { notes: track.bass,   wave: track.bassWave,   vol: track.bassVol,   index: 0, nextTime: startAt },
     ];
     this.playing = true;
     this.pump();
