@@ -240,4 +240,5 @@ export interface GameState {
   lightningTimer: number;
   lightningX: number;
   lasers: Laser[];
+  lavaFloorX: number;
 }

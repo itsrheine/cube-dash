@@ -92,6 +92,7 @@ export function makeInitialState(highScore: number): GameState {
     lightningTimer: 0,
     lightningX: 0,
     lasers: [],
+    lavaFloorX: 0,
   };
 }
 
@@ -210,6 +211,46 @@ function spawnObstacle(state: GameState): void {
       state.obstacles.push(newObs);
     }
   }
+}
+
+function seedLavaFloor(s: GameState): void {
+  let edge = 0;
+  while (edge < CANVAS_WIDTH + 500) {
+    const platW = 150 + randInt(0, 100);
+    s.obstacles.push({ x: edge, y: GROUND_Y - 20, w: platW, h: 20, type: "lava_platform" });
+    edge += platW + 65 + randInt(0, 70);
+  }
+  s.lavaFloorX = edge;
+}
+
+function spawnLavaFloor(s: GameState): void {
+  const floorPlats = s.obstacles.filter(o => o.type === "lava_platform");
+  const rightEdge = floorPlats.length > 0
+    ? Math.max(...floorPlats.map(o => o.x + o.w))
+    : s.lavaFloorX;
+
+  if (rightEdge >= CANVAS_WIDTH + 450) return;
+
+  let edge = rightEdge;
+  while (edge < CANVAS_WIDTH + 500) {
+    const gap = 65 + randInt(0, 80);
+    const platW = 130 + randInt(0, 110);
+    edge += gap;
+    s.obstacles.push({ x: edge, y: GROUND_Y - 20, w: platW, h: 20, type: "lava_platform" });
+
+    if (Math.random() < 0.4) {
+      const elevY = GROUND_Y - 110 - randInt(0, 55);
+      const elevW = 70 + randInt(0, 50);
+      s.obstacles.push({ x: edge + randInt(10, platW - elevW - 10), y: elevY, w: elevW, h: 20, type: "platform" });
+      coinItems_addAbovePlatform(s, edge + 10, elevY, elevW);
+    }
+    if (Math.random() < 0.3) {
+      const spikeX = edge + randInt(10, Math.max(11, platW - 44));
+      s.obstacles.push({ x: spikeX, y: GROUND_Y - 56, w: 36, h: 36, type: "spike" });
+    }
+    edge += platW;
+  }
+  s.lavaFloorX = edge;
 }
 
 function coinItems_addAbovePlatform(state: GameState, px: number, py: number, pw: number): void {
@@ -337,6 +378,10 @@ export function tick(state: GameState): GameState {
     s.bgElements = makeBgElements(s.level);
     s.stars = makeStars();
     spawnLevelUpParticles(s);
+    if (s.level === 3) {
+      s.obstacles = s.obstacles.filter(o => o.type === "platform");
+      seedLavaFloor(s);
+    }
   }
 
   if (s.level === 5 && s.frame % 180 === 0) {
@@ -350,9 +395,28 @@ export function tick(state: GameState): GameState {
   const groundLimit = GROUND_Y - PLAYER_SIZE;
   if (s.playerY >= groundLimit) {
     s.playerY = groundLimit;
-    s.playerVY = 0;
-    s.onGround = true;
-    s.jumpsLeft = 2;
+    if (s.level === 3 && s.levelUpTimer === 0 && s.invincibleTimer === 0) {
+      s.playerVY = JUMP_FORCE * 0.85;
+      if (s.hasShield) {
+        s.hasShield = false;
+        s.shieldTimer = 0;
+        s.invincibleTimer = 60;
+        s.shakeTimer = 15;
+      } else {
+        s.lives = Math.max(0, s.lives - 1);
+        s.combo = 0;
+        s.invincibleTimer = 90;
+        s.shakeTimer = 20;
+        spawnParticles(s, s.playerX + PLAYER_SIZE / 2, groundLimit + PLAYER_SIZE / 2, 14, ["#ff4500", "#ff6600", "#ffb347", "#fff"]);
+        if (s.lives <= 0) s.dead = true;
+      }
+      s.jumpsLeft = 1;
+      s.onGround = false;
+    } else {
+      s.playerVY = 0;
+      s.onGround = true;
+      s.jumpsLeft = 2;
+    }
   } else {
     s.onGround = false;
   }
@@ -394,9 +458,13 @@ export function tick(state: GameState): GameState {
     }))
     .filter(p => p.life > 0 && p.size > 0.5);
 
-  const obstacleInterval = Math.max(35, 95 - s.level * 10);
-  if (s.frame % obstacleInterval === 0) {
-    spawnObstacle(s);
+  if (s.level === 3) {
+    spawnLavaFloor(s);
+  } else {
+    const obstacleInterval = Math.max(35, 95 - s.level * 10);
+    if (s.frame % obstacleInterval === 0) {
+      spawnObstacle(s);
+    }
   }
 
   const coinInterval = Math.max(65, 120 - s.level * 6);
@@ -460,7 +528,7 @@ export function tick(state: GameState): GameState {
   });
 
   for (const obs of s.obstacles) {
-    if (obs.type === "platform") {
+    if (obs.type === "platform" || obs.type === "lava_platform") {
       if (
         px + PLAYER_SIZE - 6 > obs.x + 6 &&
         px + 6 < obs.x + obs.w - 6 &&

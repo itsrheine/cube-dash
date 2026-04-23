@@ -512,6 +512,61 @@ function drawStackedSpike(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.restore();
 }
 
+function drawLavaPlatformBlock(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, frame: number): void {
+  ctx.save();
+
+  // Basalt rock body
+  const rockGrad = ctx.createLinearGradient(x, y, x, y + h);
+  rockGrad.addColorStop(0, "#3d1a00");
+  rockGrad.addColorStop(0.4, "#2a1000");
+  rockGrad.addColorStop(1, "#1a0600");
+  ctx.fillStyle = rockGrad;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 3);
+  ctx.fill();
+
+  // Glowing lava cracks (deterministic per platform x position)
+  const crackCount = Math.max(1, Math.floor(w / 55));
+  for (let i = 0; i < crackCount; i++) {
+    const cx = x + 20 + (i * (w - 40)) / Math.max(1, crackCount - 1);
+    const pulse = 0.6 + 0.4 * Math.abs(Math.sin(frame * 0.04 + i * 1.7));
+    ctx.save();
+    ctx.globalAlpha = pulse * 0.85;
+    ctx.strokeStyle = "#ff6600";
+    ctx.shadowColor = "#ff4500";
+    ctx.shadowBlur = 8;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, y + 2);
+    ctx.lineTo(cx - 3, y + h * 0.5);
+    ctx.lineTo(cx + 2, y + h - 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Hot top edge glow
+  const edgePulse = 0.7 + 0.3 * Math.abs(Math.sin(frame * 0.05));
+  ctx.globalAlpha = edgePulse;
+  ctx.shadowColor = "#ff6600";
+  ctx.shadowBlur = 14;
+  ctx.strokeStyle = "#ff8c00";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + 3, y + 1);
+  ctx.lineTo(x + w - 3, y + 1);
+  ctx.stroke();
+
+  // Lava seeping from bottom into the lava pool
+  const seepGrad = ctx.createLinearGradient(x, y + h - 4, x, y + h + 6);
+  seepGrad.addColorStop(0, "rgba(255,80,0,0.6)");
+  seepGrad.addColorStop(1, "rgba(255,80,0,0)");
+  ctx.globalAlpha = 0.7;
+  ctx.fillStyle = seepGrad;
+  ctx.fillRect(x + 4, y + h - 3, w - 8, 8);
+
+  ctx.restore();
+}
+
 function drawPlatformBlock(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, theme: LevelTheme): void {
   const grad = ctx.createLinearGradient(x, y, x, y + h);
   grad.addColorStop(0, theme.platformGrad1);
@@ -558,6 +613,8 @@ function drawObstacles(ctx: CanvasRenderingContext2D, state: GameState, theme: L
       drawStackedSpike(ctx, obs.x, obs.y, 36, obs.h, theme);
     } else if (obs.type === "platform") {
       drawPlatformBlock(ctx, obs.x, obs.y, obs.w, obs.h, theme);
+    } else if (obs.type === "lava_platform") {
+      drawLavaPlatformBlock(ctx, obs.x, obs.y, obs.w, obs.h, state.frame);
     }
   }
 }
