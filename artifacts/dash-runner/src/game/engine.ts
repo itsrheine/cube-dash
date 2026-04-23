@@ -6,7 +6,7 @@ import {
   GRAVITY,
   GROUND_Y,
   JUMP_FORCE,
-  LEVEL_DISTANCE,
+  LEVEL_SCORE_THRESHOLDS,
   LEVEL_THEMES,
   PLAYER_SIZE,
   SCROLL_SPEED_INCREASE,
@@ -85,7 +85,6 @@ export function makeInitialState(highScore: number): GameState {
     combo: 0,
     highScore,
     level: 1,
-    levelDistance: 0,
     shakeTimer: 0,
     invincibleTimer: 0,
     backgroundOffset: 0,
@@ -316,7 +315,6 @@ export function tick(state: GameState): GameState {
   const s = { ...state };
   s.frame++;
   s.distance++;
-  s.levelDistance++;
   s.backgroundOffset = (s.backgroundOffset + s.scrollSpeed * 0.3) % CANVAS_WIDTH;
 
   if (s.shakeTimer > 0) s.shakeTimer--;
@@ -333,9 +331,8 @@ export function tick(state: GameState): GameState {
   s.score += Math.ceil(s.scrollSpeed * 0.5);
   s.scrollSpeed = Math.min(SCROLL_SPEED_MAX, SCROLL_SPEED_INITIAL + s.distance * SCROLL_SPEED_INCREASE);
 
-  if (s.levelDistance >= LEVEL_DISTANCE && s.level < 5) {
+  if (s.level < 5 && s.score >= LEVEL_SCORE_THRESHOLDS[s.level]) {
     s.level = s.level + 1;
-    s.levelDistance = 0;
     s.levelUpTimer = 120;
     s.bgElements = makeBgElements(s.level);
     s.stars = makeStars();

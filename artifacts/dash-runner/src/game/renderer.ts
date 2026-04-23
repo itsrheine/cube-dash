@@ -4,7 +4,7 @@ import {
   COIN_SIZE,
   COLORS,
   GROUND_Y,
-  LEVEL_DISTANCE,
+  LEVEL_SCORE_THRESHOLDS,
   LEVEL_THEMES,
   LevelTheme,
   PLAYER_SIZE,
@@ -654,7 +654,9 @@ function drawHUD(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTh
     ctx.restore();
   }
 
-  const progress = Math.min(1, state.levelDistance / LEVEL_DISTANCE);
+  const fromScore = LEVEL_SCORE_THRESHOLDS[state.level - 1];
+  const toScore = state.level < 5 ? LEVEL_SCORE_THRESHOLDS[state.level] : LEVEL_SCORE_THRESHOLDS[4] + 1;
+  const progress = state.level >= 5 ? 1 : Math.min(1, (state.score - fromScore) / (toScore - fromScore));
   const barW = 160;
   const barX = CANVAS_WIDTH / 2 - barW / 2;
   const barY = CANVAS_HEIGHT - 22;

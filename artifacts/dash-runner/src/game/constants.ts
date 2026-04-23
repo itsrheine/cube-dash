@@ -14,7 +14,8 @@ export const COIN_SIZE = 18;
 export const SPIKE_SIZE = 36;
 export const PLATFORM_HEIGHT = 20;
 
-export const LEVEL_DISTANCE = 600;
+// Score thresholds to reach each level (index = level number, 0-based means level 1 starts at 0)
+export const LEVEL_SCORE_THRESHOLDS = [0, 10_000, 23_000, 39_000, 58_000];
 
 export const COLORS = {
   player: "#f59e0b",
@@ -232,7 +233,6 @@ export interface GameState {
   combo: number;
   highScore: number;
   level: number;
-  levelDistance: number;
   shakeTimer: number;
   invincibleTimer: number;
   backgroundOffset: number;
