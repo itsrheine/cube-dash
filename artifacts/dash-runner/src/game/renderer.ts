@@ -904,14 +904,6 @@ function drawStartScreen(ctx: CanvasRenderingContext2D, state: GameState): void 
   ctx.font = "12px 'Inter', sans-serif";
   ctx.fillText("Double jump available! 5 worlds. It gets tough.", CANVAS_WIDTH / 2, cy + 40);
 
-  const worlds = ["DEEP SPACE", "NEON CITY", "VOLCANIC", "CRYSTAL CAVES", "STORM REALM"];
-  const wColors = ["#a78bfa", "#e879f9", "#fb923c", "#38bdf8", "#facc15"];
-  ctx.font = "bold 11px 'Inter', sans-serif";
-  for (let i = 0; i < 5; i++) {
-    ctx.fillStyle = wColors[i];
-    ctx.fillText(`LV${i + 1}: ${worlds[i]}`, CANVAS_WIDTH / 2 - 160 + i * 80, cy + 68);
-  }
-
   const items = [
     { icon: "♥", color: "#ef4444", label: "Extra life" },
     { icon: "S", color: "#06b6d4", label: "Shield" },
