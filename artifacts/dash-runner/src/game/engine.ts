@@ -394,25 +394,30 @@ export function tick(state: GameState): GameState {
 
   const groundLimit = GROUND_Y - PLAYER_SIZE;
   if (s.playerY >= groundLimit) {
-    s.playerY = groundLimit;
     if (s.level === 3 && s.levelUpTimer === 0 && s.invincibleTimer === 0) {
-      s.playerVY = JUMP_FORCE * 0.85;
+      // Fell into lava — lose a life and respawn above the gap
       if (s.hasShield) {
         s.hasShield = false;
         s.shieldTimer = 0;
-        s.invincibleTimer = 60;
-        s.shakeTimer = 15;
+        s.invincibleTimer = 120;
+        s.shakeTimer = 12;
       } else {
         s.lives = Math.max(0, s.lives - 1);
         s.combo = 0;
-        s.invincibleTimer = 90;
-        s.shakeTimer = 20;
-        spawnParticles(s, s.playerX + PLAYER_SIZE / 2, groundLimit + PLAYER_SIZE / 2, 14, ["#ff4500", "#ff6600", "#ffb347", "#fff"]);
-        if (s.lives <= 0) s.dead = true;
+        s.shakeTimer = 25;
+        spawnParticles(s, s.playerX + PLAYER_SIZE / 2, groundLimit, 18, ["#ff4500", "#ff6600", "#ffb347", "#fff"]);
+        if (s.lives <= 0) {
+          s.dead = true;
+        }
+        s.invincibleTimer = 150;
       }
-      s.jumpsLeft = 1;
+      // Respawn safely above lava — player falls down and lands on the next platform
+      s.playerY = GROUND_Y - 160 - PLAYER_SIZE;
+      s.playerVY = 2;
+      s.jumpsLeft = 2;
       s.onGround = false;
     } else {
+      s.playerY = groundLimit;
       s.playerVY = 0;
       s.onGround = true;
       s.jumpsLeft = 2;
