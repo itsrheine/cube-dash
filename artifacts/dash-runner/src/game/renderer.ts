@@ -4,62 +4,201 @@ import {
   COIN_SIZE,
   COLORS,
   GROUND_Y,
+  LEVEL_DISTANCE,
+  LEVEL_THEMES,
+  LevelTheme,
   PLAYER_SIZE,
   GameState,
-  Obstacle,
+  BgElement,
 } from "./constants";
-
-function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
-  const r = /^#([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  return r ? { r: parseInt(r[1], 16), g: parseInt(r[2], 16), b: parseInt(r[3], 16) } : null;
-}
 
 export function drawGame(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.save();
 
   if (state.shakeTimer > 0) {
-    const shakeAmt = Math.min(state.shakeTimer * 0.6, 8);
-    ctx.translate(
-      (Math.random() - 0.5) * shakeAmt,
-      (Math.random() - 0.5) * shakeAmt
-    );
+    const amt = Math.min(state.shakeTimer * 0.6, 8);
+    ctx.translate((Math.random() - 0.5) * amt, (Math.random() - 0.5) * amt);
   }
 
-  drawBackground(ctx, state);
-  drawStars(ctx, state);
-  drawClouds(ctx, state);
-  drawGround(ctx, state);
-  drawObstacles(ctx, state);
+  const theme = LEVEL_THEMES[Math.min(state.level - 1, 4)];
+
+  drawBackground(ctx, state, theme);
+  drawBgElements(ctx, state, theme);
+  drawStars(ctx, state, theme);
+  if (state.level === 5 && state.lightningTimer > 0) drawLightning(ctx, state);
+  drawGround(ctx, state, theme);
+  drawObstacles(ctx, state, theme);
   drawCoins(ctx, state);
   drawPowerups(ctx, state);
   drawParticles(ctx, state);
-  drawPlayer(ctx, state);
-  drawHUD(ctx, state);
+  drawPlayer(ctx, state, theme);
+  drawHUD(ctx, state, theme);
 
   ctx.restore();
 
-  if (!state.running && !state.dead) {
-    drawStartScreen(ctx, state);
-  } else if (state.dead) {
-    drawGameOverScreen(ctx, state);
-  }
+  if (state.levelUpTimer > 0) drawLevelUpFlash(ctx, state, theme);
+  if (!state.running && !state.dead) drawStartScreen(ctx, state);
+  else if (state.dead) drawGameOverScreen(ctx, state);
 }
 
-function drawBackground(ctx: CanvasRenderingContext2D, state: GameState): void {
+function lerpColor(c1: string, c2: string, t: number): string {
+  const parse = (hex: string) => {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return [r, g, b];
+  };
+  const [r1, g1, b1] = parse(c1);
+  const [r2, g2, b2] = parse(c2);
+  return `rgb(${Math.round(r1 + (r2 - r1) * t)},${Math.round(g1 + (g2 - g1) * t)},${Math.round(b1 + (b2 - b1) * t)})`;
+}
+
+function drawBackground(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
   const grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-  grad.addColorStop(0, "#0f0c29");
-  grad.addColorStop(0.5, "#302b63");
-  grad.addColorStop(1, "#24243e");
+  grad.addColorStop(0, theme.skyTop);
+  grad.addColorStop(1, theme.skyBottom);
   ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  ctx.fillStyle = theme.ambientColor;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 }
 
-function drawStars(ctx: CanvasRenderingContext2D, state: GameState): void {
+function drawBgElements(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
+  const level = state.level;
+  for (const el of state.bgElements) {
+    ctx.save();
+    ctx.globalAlpha = 0.18 + 0.07 * Math.sin(el.phase);
+
+    if (level === 1) {
+      drawSpaceElement(ctx, el, theme);
+    } else if (level === 2) {
+      drawCityElement(ctx, el, theme);
+    } else if (level === 3) {
+      drawVolcanoElement(ctx, el, theme);
+    } else if (level === 4) {
+      drawCrystalElement(ctx, el, theme);
+    } else {
+      drawStormElement(ctx, el, theme);
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawSpaceElement(ctx: CanvasRenderingContext2D, el: BgElement, theme: LevelTheme): void {
+  if (el.variant === 0) {
+    ctx.strokeStyle = theme.bgElementColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(el.x, el.y, el.w / 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = theme.bgElementColor;
+    ctx.beginPath();
+    ctx.arc(el.x, el.y, el.w / 8, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (el.variant === 1) {
+    const grd = ctx.createRadialGradient(el.x, el.y, 0, el.x, el.y, el.w * 0.6);
+    grd.addColorStop(0, theme.bgElementColor.replace("0.18", "0.5"));
+    grd.addColorStop(1, "transparent");
+    ctx.fillStyle = grd;
+    ctx.fillRect(el.x - el.w, el.y - el.w * 0.4, el.w * 2, el.w * 0.8);
+  } else {
+    ctx.fillStyle = theme.bgElementColor;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(el.x + i * 8, el.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function drawCityElement(ctx: CanvasRenderingContext2D, el: BgElement, theme: LevelTheme): void {
+  ctx.fillStyle = theme.bgElementColor;
+  ctx.fillRect(el.x, el.y, el.w, el.h);
+  ctx.fillStyle = theme.bgElementColor.replace("0.15", "0.4");
+  for (let row = 0; row < el.h / 14; row++) {
+    for (let col = 0; col < el.w / 10; col++) {
+      if (Math.sin(el.phase + row * 1.3 + col * 0.7) > 0.3) {
+        ctx.fillRect(el.x + col * 10 + 2, el.y + row * 14 + 2, 5, 8);
+      }
+    }
+  }
+}
+
+function drawVolcanoElement(ctx: CanvasRenderingContext2D, el: BgElement, theme: LevelTheme): void {
+  if (el.variant === 0) {
+    ctx.fillStyle = theme.bgElementColor;
+    ctx.beginPath();
+    ctx.moveTo(el.x, el.y + el.h);
+    ctx.lineTo(el.x + el.w / 2, el.y);
+    ctx.lineTo(el.x + el.w, el.y + el.h);
+    ctx.fill();
+    const glowGrad = ctx.createRadialGradient(el.x + el.w / 2, el.y, 2, el.x + el.w / 2, el.y, 30);
+    glowGrad.addColorStop(0, "rgba(255,100,0,0.6)");
+    glowGrad.addColorStop(1, "transparent");
+    ctx.globalAlpha = 0.3 + 0.15 * Math.abs(Math.sin(el.phase * 2));
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(el.x + el.w / 2 - 30, el.y - 30, 60, 40);
+  } else {
+    ctx.fillStyle = theme.bgElementColor;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(el.x + i * 12, el.y + Math.sin(el.phase + i) * 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function drawCrystalElement(ctx: CanvasRenderingContext2D, el: BgElement, theme: LevelTheme): void {
+  ctx.fillStyle = theme.bgElementColor;
+  const cx = el.x + el.w / 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, el.y);
+  ctx.lineTo(cx + el.w * 0.4, el.y + el.h * 0.4);
+  ctx.lineTo(cx + el.w * 0.25, el.y + el.h);
+  ctx.lineTo(cx - el.w * 0.25, el.y + el.h);
+  ctx.lineTo(cx - el.w * 0.4, el.y + el.h * 0.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = theme.platformTop;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.4 + 0.2 * Math.sin(el.phase * 2);
+  ctx.stroke();
+}
+
+function drawStormElement(ctx: CanvasRenderingContext2D, el: BgElement, theme: LevelTheme): void {
+  if (el.variant === 0) {
+    ctx.strokeStyle = theme.bgElementColor;
+    ctx.lineWidth = el.w * 0.15;
+    ctx.beginPath();
+    ctx.moveTo(el.x, el.y);
+    ctx.lineTo(el.x + el.w * 0.4, el.y + el.h * 0.4);
+    ctx.lineTo(el.x + el.w * 0.2, el.y + el.h * 0.5);
+    ctx.lineTo(el.x + el.w * 0.6, el.y + el.h);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = theme.bgElementColor;
+    ctx.beginPath();
+    ctx.arc(el.x, el.y, el.w * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(el.x + el.w * 0.5, el.y + 6, el.w * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(el.x - el.w * 0.2, el.y + 8, el.w * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawStars(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
   for (const star of state.stars) {
     const bright = 0.5 + 0.5 * Math.sin(star.twinkle);
     ctx.save();
-    ctx.globalAlpha = 0.3 + bright * 0.7;
+    ctx.globalAlpha = 0.25 + bright * 0.65;
     ctx.fillStyle = COLORS.star;
+    ctx.shadowColor = theme.uiAccent;
+    ctx.shadowBlur = star.size > 1.5 ? 4 : 0;
     ctx.beginPath();
     ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
     ctx.fill();
@@ -67,31 +206,43 @@ function drawStars(ctx: CanvasRenderingContext2D, state: GameState): void {
   }
 }
 
-function drawClouds(ctx: CanvasRenderingContext2D, state: GameState): void {
-  for (const cloud of state.clouds) {
-    ctx.save();
-    ctx.globalAlpha = 0.07;
-    ctx.fillStyle = "#fff";
-    ctx.beginPath();
-    ctx.ellipse(cloud.x + cloud.width / 2, cloud.y, cloud.width / 2, cloud.height / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+function drawLightning(ctx: CanvasRenderingContext2D, state: GameState): void {
+  const alpha = state.lightningTimer / 12;
+  ctx.save();
+  ctx.globalAlpha = alpha * 0.85;
+  ctx.fillStyle = "rgba(250,204,21,0.08)";
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = "#fef08a";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "#facc15";
+  ctx.shadowBlur = 14;
+  let lx = state.lightningX;
+  let ly = 0;
+  ctx.beginPath();
+  ctx.moveTo(lx, ly);
+  while (ly < GROUND_Y - 20) {
+    lx += (Math.random() - 0.5) * 30;
+    ly += 25 + Math.random() * 20;
+    ctx.lineTo(lx, ly);
   }
+  ctx.stroke();
+  ctx.restore();
 }
 
-function drawGround(ctx: CanvasRenderingContext2D, state: GameState): void {
-  ctx.fillStyle = COLORS.ground;
+function drawGround(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
+  ctx.fillStyle = theme.groundFill;
   ctx.fillRect(0, GROUND_Y, CANVAS_WIDTH, CANVAS_HEIGHT - GROUND_Y);
 
-  const grad = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 8);
-  grad.addColorStop(0, COLORS.groundTop);
-  grad.addColorStop(1, "transparent");
-  ctx.fillStyle = grad;
+  const topGrad = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 8);
+  topGrad.addColorStop(0, theme.groundTopGlow);
+  topGrad.addColorStop(1, "transparent");
+  ctx.fillStyle = topGrad;
   ctx.fillRect(0, GROUND_Y, CANVAS_WIDTH, 8);
 
   ctx.save();
-  ctx.globalAlpha = 0.15;
-  ctx.fillStyle = COLORS.groundTop;
+  ctx.globalAlpha = 0.12;
+  ctx.fillStyle = theme.groundTopGlow;
   const tileW = 60;
   const offset = state.backgroundOffset % tileW;
   for (let x = -offset; x < CANVAS_WIDTH; x += tileW) {
@@ -100,78 +251,100 @@ function drawGround(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.restore();
 }
 
-function drawSpike(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  const count = Math.round(w / 36);
-  const spikeW = w / count;
-  for (let i = 0; i < count; i++) {
-    const sx = x + i * spikeW;
+function drawSpikePoly(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, theme: LevelTheme, count?: number): void {
+  const n = count ?? Math.round(w / 36);
+  const sw = w / n;
+  for (let i = 0; i < n; i++) {
+    const sx = x + i * sw;
     ctx.save();
-    ctx.shadowColor = COLORS.spike;
-    ctx.shadowBlur = 8;
-    ctx.fillStyle = COLORS.spike;
+    ctx.shadowColor = theme.spikeColor;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = theme.spikeColor;
     ctx.beginPath();
     ctx.moveTo(sx, y + h);
-    ctx.lineTo(sx + spikeW / 2, y);
-    ctx.lineTo(sx + spikeW, y + h);
+    ctx.lineTo(sx + sw * 0.5, y);
+    ctx.lineTo(sx + sw, y + h);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = COLORS.spikeOutline;
+    ctx.strokeStyle = theme.spikeOutline;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
   }
 }
 
-function drawHighSpike(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+function drawStackedSpike(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, theme: LevelTheme): void {
   ctx.save();
-  ctx.shadowColor = "#ff4444";
+  ctx.fillStyle = theme.spikeColor;
+  ctx.shadowColor = theme.spikeColor;
   ctx.shadowBlur = 12;
-  ctx.fillStyle = COLORS.spike;
   ctx.beginPath();
   ctx.moveTo(x, y + h);
   ctx.lineTo(x + w / 2, y);
   ctx.lineTo(x + w, y + h);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = "#fca5a5";
+  ctx.strokeStyle = theme.spikeOutline;
   ctx.lineWidth = 2;
   ctx.stroke();
+  const secondY = y + h * 0.5;
+  ctx.fillStyle = theme.spikeColor;
+  ctx.globalAlpha = 0.75;
+  ctx.beginPath();
+  ctx.moveTo(x - 4, y + h);
+  ctx.lineTo(x + w / 2 - 4, secondY);
+  ctx.lineTo(x + w - 4, y + h);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 
-function drawPlatformBlock(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+function drawPlatformBlock(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, theme: LevelTheme): void {
   const grad = ctx.createLinearGradient(x, y, x, y + h);
-  grad.addColorStop(0, "#7c3aed");
-  grad.addColorStop(1, "#4c1d95");
+  grad.addColorStop(0, theme.platformGrad1);
+  grad.addColorStop(1, theme.platformGrad2);
   ctx.fillStyle = grad;
+  ctx.save();
+  ctx.shadowColor = theme.platformTop;
+  ctx.shadowBlur = 8;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 4);
   ctx.fill();
+  ctx.restore();
 
-  ctx.fillStyle = COLORS.platformTop;
+  ctx.fillStyle = theme.platformTop;
   ctx.fillRect(x, y, w, 4);
 
   ctx.save();
-  ctx.globalAlpha = 0.3;
+  ctx.globalAlpha = 0.25;
   ctx.fillStyle = "#fff";
-  ctx.fillRect(x + 6, y + 6, 20, 4);
+  ctx.fillRect(x + 6, y + 6, Math.min(24, w - 12), 4);
   ctx.restore();
 
-  ctx.strokeStyle = "#6d28d9";
+  ctx.strokeStyle = theme.platformGrad1;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 4);
   ctx.stroke();
 }
 
-function drawObstacles(ctx: CanvasRenderingContext2D, state: GameState): void {
+function drawObstacles(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
   for (const obs of state.obstacles) {
-    if (obs.type === "spike" || obs.type === "spike_group" || obs.type === "double_spike") {
-      drawSpike(ctx, obs.x, obs.y, obs.w, obs.h);
+    if (obs.type === "spike") {
+      drawSpikePoly(ctx, obs.x, obs.y, obs.w, obs.h, theme, 1);
+    } else if (obs.type === "spike_group") {
+      const count = Math.round(obs.w / (36 + 8));
+      drawSpikePoly(ctx, obs.x, obs.y, obs.w, obs.h, theme, count);
+    } else if (obs.type === "double_spike") {
+      drawSpikePoly(ctx, obs.x, obs.y, obs.w, obs.h, theme, 2);
+    } else if (obs.type === "triple_spike") {
+      drawSpikePoly(ctx, obs.x, obs.y, obs.w, obs.h, theme, 3);
     } else if (obs.type === "high_spike") {
-      drawHighSpike(ctx, obs.x, obs.y, obs.w, obs.h);
+      drawSpikePoly(ctx, obs.x, obs.y, obs.w, obs.h, theme, 1);
+    } else if (obs.type === "stacked") {
+      drawStackedSpike(ctx, obs.x, obs.y, 36, obs.h, theme);
     } else if (obs.type === "platform") {
-      drawPlatformBlock(ctx, obs.x, obs.y, obs.w, obs.h);
+      drawPlatformBlock(ctx, obs.x, obs.y, obs.w, obs.h, theme);
     }
   }
 }
@@ -206,18 +379,18 @@ function drawPowerups(ctx: CanvasRenderingContext2D, state: GameState): void {
     ctx.save();
     if (pu.type === "heart") {
       ctx.shadowColor = COLORS.heartFull;
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = 14;
       drawHeart(ctx, pu.x, pu.y, 28, 28);
     } else if (pu.type === "shield") {
-      ctx.shadowColor = COLORS.shield;
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = COLORS.shield;
-      ctx.strokeStyle = COLORS.shieldGlow;
-      ctx.lineWidth = 2;
+      ctx.shadowColor = COLORS.shieldGlow;
+      ctx.shadowBlur = 14;
+      const grd = ctx.createRadialGradient(pu.x + 14, pu.y + 14, 2, pu.x + 14, pu.y + 14, 14);
+      grd.addColorStop(0, COLORS.shieldGlow);
+      grd.addColorStop(1, COLORS.shield);
+      ctx.fillStyle = grd;
       ctx.beginPath();
       ctx.arc(pu.x + 14, pu.y + 14, 14, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
       ctx.fillStyle = "#fff";
       ctx.font = "bold 14px sans-serif";
       ctx.textAlign = "center";
@@ -256,10 +429,9 @@ function drawParticles(ctx: CanvasRenderingContext2D, state: GameState): void {
   }
 }
 
-function drawPlayer(ctx: CanvasRenderingContext2D, state: GameState): void {
+function drawPlayer(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
   const x = state.playerX;
   const y = state.playerY;
-  const isMoving = !state.onGround;
   const frame = state.frame;
 
   if (state.hasShield) {
@@ -268,20 +440,18 @@ function drawPlayer(ctx: CanvasRenderingContext2D, state: GameState): void {
     ctx.strokeStyle = COLORS.shieldGlow;
     ctx.lineWidth = 3;
     ctx.shadowColor = COLORS.shieldGlow;
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = 16;
     ctx.beginPath();
-    ctx.arc(x + PLAYER_SIZE / 2, y + PLAYER_SIZE / 2, PLAYER_SIZE * 0.75, 0, Math.PI * 2);
+    ctx.arc(x + PLAYER_SIZE / 2, y + PLAYER_SIZE / 2, PLAYER_SIZE * 0.78, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  if (state.invincibleTimer > 0 && Math.floor(state.invincibleTimer / 6) % 2 === 0) {
-    return;
-  }
+  if (state.invincibleTimer > 0 && Math.floor(state.invincibleTimer / 6) % 2 === 0) return;
 
   ctx.save();
   ctx.shadowColor = COLORS.player;
-  ctx.shadowBlur = 16;
+  ctx.shadowBlur = 18;
 
   const grad = ctx.createLinearGradient(x, y, x + PLAYER_SIZE, y + PLAYER_SIZE);
   grad.addColorStop(0, "#fbbf24");
@@ -294,7 +464,6 @@ function drawPlayer(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.strokeStyle = COLORS.playerOutline;
   ctx.lineWidth = 2;
   ctx.stroke();
-
   ctx.shadowBlur = 0;
 
   ctx.fillStyle = COLORS.playerEye;
@@ -314,7 +483,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.stroke();
 
   if (state.onGround) {
-    const legSwing = Math.sin(frame * 0.25) * 6;
+    const legSwing = Math.sin(frame * 0.28) * 6;
     ctx.fillStyle = COLORS.playerLegs;
     ctx.fillRect(x + 6, y + PLAYER_SIZE, 10, 6 + legSwing * 0.3);
     ctx.fillRect(x + PLAYER_SIZE - 16, y + PLAYER_SIZE, 10, 6 - legSwing * 0.3);
@@ -323,28 +492,27 @@ function drawPlayer(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.restore();
 }
 
-function drawHUD(ctx: CanvasRenderingContext2D, state: GameState): void {
+function drawHUD(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
   ctx.save();
-  ctx.fillStyle = "rgba(15,12,41,0.7)";
+  ctx.fillStyle = "rgba(0,0,0,0.6)";
   ctx.beginPath();
-  ctx.roundRect(8, 8, 200, 64, 10);
+  ctx.roundRect(8, 8, 200, 68, 10);
   ctx.fill();
 
-  ctx.fillStyle = COLORS.ui;
+  ctx.fillStyle = theme.uiAccent;
   ctx.font = "bold 13px 'Inter', sans-serif";
   ctx.textBaseline = "top";
   ctx.fillText(`SCORE  ${state.score.toLocaleString()}`, 18, 14);
   ctx.fillStyle = "#94a3b8";
   ctx.font = "11px 'Inter', sans-serif";
   ctx.fillText(`BEST  ${state.highScore.toLocaleString()}`, 18, 34);
-
   ctx.fillStyle = COLORS.coin;
   ctx.font = "bold 13px 'Inter', sans-serif";
   ctx.fillText(`\u25CF  ${state.coins}`, 18, 50);
 
   for (let i = 0; i < 5; i++) {
     const hx = CANVAS_WIDTH - 30 - i * 26;
-    const hy = 16;
+    const hy = 14;
     if (i < state.lives) {
       ctx.fillStyle = COLORS.heartFull;
       ctx.shadowColor = "#ef4444";
@@ -358,11 +526,11 @@ function drawHUD(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.shadowBlur = 0;
 
   if (state.hasShield) {
-    const timeLeft = (state.shieldTimer / 300 * 100).toFixed(0);
+    const pct = (state.shieldTimer / 300 * 100).toFixed(0);
     ctx.fillStyle = COLORS.shieldGlow;
     ctx.font = "bold 12px 'Inter', sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`SHIELD ${timeLeft}%`, CANVAS_WIDTH / 2, 14);
+    ctx.fillText(`SHIELD ${pct}%`, CANVAS_WIDTH / 2, 14);
     ctx.textAlign = "left";
   }
 
@@ -376,118 +544,176 @@ function drawHUD(ctx: CanvasRenderingContext2D, state: GameState): void {
     ctx.restore();
   }
 
-  const lv = Math.min(5, state.level);
-  ctx.fillStyle = "rgba(15,12,41,0.6)";
+  const progress = Math.min(1, state.levelDistance / LEVEL_DISTANCE);
+  const barW = 160;
+  const barX = CANVAS_WIDTH / 2 - barW / 2;
+  const barY = CANVAS_HEIGHT - 22;
+
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
   ctx.beginPath();
-  ctx.roundRect(8, CANVAS_HEIGHT - 26, 100, 18, 6);
+  ctx.roundRect(barX - 4, barY - 4, barW + 8, 12, 4);
   ctx.fill();
-  ctx.fillStyle = "#a78bfa";
-  ctx.font = "11px 'Inter', sans-serif";
+
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, 4, 2);
+  ctx.fill();
+
+  const fillGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+  fillGrad.addColorStop(0, theme.groundTopGlow);
+  fillGrad.addColorStop(1, theme.uiAccent);
+  ctx.fillStyle = fillGrad;
+  ctx.shadowColor = theme.uiAccent;
+  ctx.shadowBlur = 6;
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW * progress, 4, 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = theme.uiAccent;
+  ctx.font = "bold 10px 'Inter', sans-serif";
+  ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(`LEVEL ${lv}  SPD ${state.scrollSpeed.toFixed(1)}`, 14, CANVAS_HEIGHT - 17);
+  ctx.fillText(`LV ${state.level}  ${theme.name}`, CANVAS_WIDTH / 2, barY - 8);
+
+  ctx.restore();
+}
+
+function drawLevelUpFlash(ctx: CanvasRenderingContext2D, state: GameState, theme: LevelTheme): void {
+  const t = state.levelUpTimer / 120;
+  const alpha = t < 0.5 ? t * 2 : (1 - t) * 2;
+  ctx.save();
+
+  ctx.globalAlpha = alpha * 0.3;
+  ctx.fillStyle = theme.groundTopGlow;
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 48px 'Inter', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = theme.uiAccent;
+  ctx.shadowBlur = 30;
+  ctx.fillText(`LEVEL ${state.level}`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
+  ctx.font = "bold 22px 'Inter', sans-serif";
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = theme.uiAccent;
+  ctx.fillText(theme.name, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 28);
 
   ctx.restore();
 }
 
 function drawStartScreen(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.save();
-  ctx.fillStyle = "rgba(10,8,30,0.82)";
+  ctx.fillStyle = "rgba(5,5,20,0.84)";
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
   const cy = CANVAS_HEIGHT / 2;
 
   ctx.shadowColor = "#a78bfa";
-  ctx.shadowBlur = 24;
+  ctx.shadowBlur = 28;
   ctx.fillStyle = "#a78bfa";
-  ctx.font = "bold 48px 'Inter', sans-serif";
+  ctx.font = "bold 52px 'Inter', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("DASH RUNNER", CANVAS_WIDTH / 2, cy - 70);
+  ctx.fillText("DASH RUNNER", CANVAS_WIDTH / 2, cy - 80);
   ctx.shadowBlur = 0;
 
   ctx.fillStyle = "#64748b";
   ctx.font = "14px 'Inter', sans-serif";
-  ctx.fillText("Geometry Dash meets Super Mario", CANVAS_WIDTH / 2, cy - 30);
+  ctx.fillText("Geometry Dash meets Super Mario", CANVAS_WIDTH / 2, cy - 38);
 
   ctx.fillStyle = "#e2e8f0";
-  ctx.font = "bold 18px 'Inter', sans-serif";
-  ctx.fillText("Press SPACE or TAP to jump", CANVAS_WIDTH / 2, cy + 20);
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "13px 'Inter', sans-serif";
-  ctx.fillText("Double jump allowed! Collect coins, avoid spikes.", CANVAS_WIDTH / 2, cy + 48);
+  ctx.font = "bold 19px 'Inter', sans-serif";
+  ctx.fillText("Press SPACE or TAP to start", CANVAS_WIDTH / 2, cy + 12);
 
-  drawControlHints(ctx, cy + 80);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "12px 'Inter', sans-serif";
+  ctx.fillText("Double jump available! 5 worlds. It gets tough.", CANVAS_WIDTH / 2, cy + 40);
+
+  const worlds = ["DEEP SPACE", "NEON CITY", "VOLCANIC", "CRYSTAL CAVES", "STORM REALM"];
+  const wColors = ["#a78bfa", "#e879f9", "#fb923c", "#38bdf8", "#facc15"];
+  ctx.font = "bold 11px 'Inter', sans-serif";
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = wColors[i];
+    ctx.fillText(`LV${i + 1}: ${worlds[i]}`, CANVAS_WIDTH / 2 - 160 + i * 80, cy + 68);
+  }
+
+  const items = [
+    { icon: "♥", color: "#ef4444", label: "Extra life" },
+    { icon: "S", color: "#06b6d4", label: "Shield" },
+    { icon: "●", color: "#fbbf24", label: "+Coins" },
+  ];
+  for (let i = 0; i < items.length; i++) {
+    const ix = CANVAS_WIDTH / 2 - 100 + i * 100;
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    ctx.beginPath();
+    ctx.roundRect(ix - 30, cy + 84, 60, 30, 8);
+    ctx.fill();
+    ctx.fillStyle = items[i].color;
+    ctx.font = "bold 14px 'Inter', sans-serif";
+    ctx.fillText(items[i].icon, ix, cy + 96);
+    ctx.fillStyle = "#64748b";
+    ctx.font = "10px 'Inter', sans-serif";
+    ctx.fillText(items[i].label, ix, cy + 110);
+  }
 
   if (state.highScore > 0) {
     ctx.fillStyle = "#fbbf24";
     ctx.font = "bold 14px 'Inter', sans-serif";
-    ctx.fillText(`BEST SCORE: ${state.highScore.toLocaleString()}`, CANVAS_WIDTH / 2, cy + 120);
+    ctx.fillText(`BEST: ${state.highScore.toLocaleString()}`, CANVAS_WIDTH / 2, cy + 132);
   }
 
   ctx.restore();
 }
 
-function drawControlHints(ctx: CanvasRenderingContext2D, y: number): void {
-  const items = [
-    { icon: "♥", color: "#ef4444", label: "Extra life" },
-    { icon: "S", color: "#06b6d4", label: "Shield bubble" },
-    { icon: "●", color: "#fbbf24", label: "+50 pts" },
-  ];
-  const startX = CANVAS_WIDTH / 2 - 120;
-  for (let i = 0; i < items.length; i++) {
-    const ix = startX + i * 100;
-    ctx.fillStyle = "rgba(255,255,255,0.07)";
-    ctx.beginPath();
-    ctx.roundRect(ix - 30, y - 14, 60, 32, 8);
-    ctx.fill();
-    ctx.fillStyle = items[i].color;
-    ctx.font = "bold 14px 'Inter', sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(items[i].icon, ix, y + 2);
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "10px 'Inter', sans-serif";
-    ctx.fillText(items[i].label, ix, y + 16);
-  }
-}
-
 function drawGameOverScreen(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.save();
-  ctx.fillStyle = "rgba(10,8,30,0.88)";
+  ctx.fillStyle = "rgba(5,5,20,0.9)";
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
   const cx = CANVAS_WIDTH / 2;
   const cy = CANVAS_HEIGHT / 2;
 
   ctx.shadowColor = "#ef4444";
-  ctx.shadowBlur = 20;
+  ctx.shadowBlur = 24;
   ctx.fillStyle = "#ef4444";
-  ctx.font = "bold 44px 'Inter', sans-serif";
+  ctx.font = "bold 48px 'Inter', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("GAME OVER", cx, cy - 80);
   ctx.shadowBlur = 0;
 
-  ctx.fillStyle = "#e2e8f0";
-  ctx.font = "bold 22px 'Inter', sans-serif";
-  ctx.fillText(`Score: ${state.score.toLocaleString()}`, cx, cy - 30);
+  const theme = LEVEL_THEMES[Math.min(state.level - 1, 4)];
+  ctx.fillStyle = theme.uiAccent;
+  ctx.font = "13px 'Inter', sans-serif";
+  ctx.fillText(`Reached: LV${state.level} — ${theme.name}`, cx, cy - 44);
 
-  ctx.fillStyle = "#fbbf24";
-  ctx.font = "bold 17px 'Inter', sans-serif";
-  ctx.fillText(`Coins: ${state.coins}`, cx, cy + 4);
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "bold 24px 'Inter', sans-serif";
+  ctx.fillText(`Score: ${state.score.toLocaleString()}`, cx, cy - 10);
+
+  ctx.fillStyle = COLORS.coin;
+  ctx.font = "bold 16px 'Inter', sans-serif";
+  ctx.fillText(`Coins: ${state.coins}`, cx, cy + 22);
 
   if (state.score >= state.highScore && state.score > 0) {
-    ctx.fillStyle = "#a78bfa";
-    ctx.font = "bold 16px 'Inter', sans-serif";
-    ctx.fillText("NEW HIGH SCORE!", cx, cy + 36);
+    ctx.fillStyle = theme.uiAccent;
+    ctx.shadowColor = theme.uiAccent;
+    ctx.shadowBlur = 10;
+    ctx.font = "bold 18px 'Inter', sans-serif";
+    ctx.fillText("NEW HIGH SCORE!", cx, cy + 56);
+    ctx.shadowBlur = 0;
   } else {
     ctx.fillStyle = "#64748b";
     ctx.font = "14px 'Inter', sans-serif";
-    ctx.fillText(`Best: ${state.highScore.toLocaleString()}`, cx, cy + 36);
+    ctx.fillText(`Best: ${state.highScore.toLocaleString()}`, cx, cy + 56);
   }
 
   ctx.fillStyle = "#e2e8f0";
-  ctx.font = "bold 18px 'Inter', sans-serif";
-  ctx.fillText("Press SPACE or TAP to play again", cx, cy + 80);
+  ctx.font = "bold 17px 'Inter', sans-serif";
+  ctx.fillText("Press SPACE or TAP to play again", cx, cy + 96);
 
   ctx.restore();
 }

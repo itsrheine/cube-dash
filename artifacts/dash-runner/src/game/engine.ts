@@ -1,5 +1,4 @@
 import {
-  CANVAS_HEIGHT,
   CANVAS_WIDTH,
   COIN_SIZE,
   COLORS,
@@ -7,43 +6,58 @@ import {
   GRAVITY,
   GROUND_Y,
   JUMP_FORCE,
+  LEVEL_DISTANCE,
+  LEVEL_THEMES,
   PLAYER_SIZE,
   SCROLL_SPEED_INCREASE,
   SCROLL_SPEED_INITIAL,
   SCROLL_SPEED_MAX,
   GameState,
   Obstacle,
-  Coin,
-  Powerup,
-  Particle,
+  BgElement,
   Star,
-  Cloud,
 } from "./constants";
 
 let coinIdCounter = 0;
 let powerupIdCounter = 0;
 
-export function makeInitialState(highScore: number): GameState {
+function randInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function makeBgElements(level: number): BgElement[] {
+  const els: BgElement[] = [];
+  const counts = [6, 8, 5, 7, 6];
+  const n = counts[Math.min(level - 1, 4)];
+  for (let i = 0; i < n; i++) {
+    els.push({
+      x: Math.random() * CANVAS_WIDTH,
+      y: 40 + Math.random() * (GROUND_Y - 120),
+      w: 20 + Math.random() * 60,
+      h: 20 + Math.random() * 80,
+      speed: 0.4 + Math.random() * 1.2,
+      variant: Math.floor(Math.random() * 3),
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+  return els;
+}
+
+function makeStars(): Star[] {
   const stars: Star[] = [];
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 90; i++) {
     stars.push({
       x: Math.random() * CANVAS_WIDTH,
       y: Math.random() * (GROUND_Y - 60),
-      size: Math.random() * 2 + 0.5,
+      size: Math.random() * 2 + 0.4,
       twinkle: Math.random() * Math.PI * 2,
       twinkleSpeed: 0.02 + Math.random() * 0.04,
     });
   }
-  const clouds: Cloud[] = [];
-  for (let i = 0; i < 5; i++) {
-    clouds.push({
-      x: Math.random() * CANVAS_WIDTH,
-      y: 40 + Math.random() * 120,
-      width: 80 + Math.random() * 120,
-      height: 30 + Math.random() * 30,
-      speed: 0.3 + Math.random() * 0.5,
-    });
-  }
+  return stars;
+}
+
+export function makeInitialState(highScore: number): GameState {
   return {
     running: false,
     dead: false,
@@ -61,8 +75,8 @@ export function makeInitialState(highScore: number): GameState {
     coinItems: [],
     powerups: [],
     particles: [],
-    stars,
-    clouds,
+    stars: makeStars(),
+    bgElements: makeBgElements(1),
     scrollSpeed: SCROLL_SPEED_INITIAL,
     distance: 0,
     frame: 0,
@@ -73,68 +87,124 @@ export function makeInitialState(highScore: number): GameState {
     shakeTimer: 0,
     invincibleTimer: 0,
     backgroundOffset: 0,
+    levelUpTimer: 0,
+    lightningTimer: 0,
+    lightningX: 0,
   };
 }
 
-function randInt(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
+function spawnParticles(state: GameState, x: number, y: number, count: number, colors: string[]): void {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 2 + Math.random() * 5;
+    state.particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 2,
+      life: 1,
+      maxLife: 1,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      size: 3 + Math.random() * 5,
+    });
+  }
+}
+
+function spawnLevelUpParticles(state: GameState): void {
+  const theme = LEVEL_THEMES[Math.min(state.level - 1, 4)];
+  for (let i = 0; i < 40; i++) {
+    const x = Math.random() * CANVAS_WIDTH;
+    const y = Math.random() * (GROUND_Y - 60);
+    spawnParticles(state, x, y, 1, theme.particleColors);
+  }
 }
 
 function spawnObstacle(state: GameState): void {
   const level = state.level;
   const roll = Math.random();
-
   let newObs: Obstacle | null = null;
 
-  if (roll < 0.35) {
-    newObs = {
-      x: CANVAS_WIDTH + 60,
-      y: GROUND_Y - 36,
-      w: 36,
-      h: 36,
-      type: "spike",
-    };
-  } else if (roll < 0.55 && level >= 2) {
-    const count = randInt(2, 3);
-    newObs = {
-      x: CANVAS_WIDTH + 60,
-      y: GROUND_Y - 36,
-      w: 36 * count + 8 * (count - 1),
-      h: 36,
-      type: "spike_group",
-    };
-  } else if (roll < 0.70) {
-    const pw = randInt(80, 160);
-    const platformY = GROUND_Y - randInt(90, 160);
-    newObs = {
-      x: CANVAS_WIDTH + 60,
-      y: platformY,
-      w: pw,
-      h: 20,
-      type: "platform",
-    };
-    coinItems_addAbovePlatform(state, CANVAS_WIDTH + 60, platformY, pw);
-  } else if (roll < 0.82 && level >= 3) {
-    newObs = {
-      x: CANVAS_WIDTH + 60,
-      y: GROUND_Y - 70,
-      w: 36,
-      h: 70,
-      type: "high_spike",
-    };
-  } else if (roll < 0.92 && level >= 2) {
-    newObs = {
-      x: CANVAS_WIDTH + 60,
-      y: GROUND_Y - 36,
-      w: 80,
-      h: 36,
-      type: "double_spike",
-    };
+  if (level === 1) {
+    if (roll < 0.50) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 36, h: 36, type: "spike" };
+    } else {
+      const pw = randInt(80, 140);
+      const platformY = GROUND_Y - randInt(90, 140);
+      newObs = { x: CANVAS_WIDTH + 60, y: platformY, w: pw, h: 20, type: "platform" };
+      coinItems_addAbovePlatform(state, CANVAS_WIDTH + 60, platformY, pw);
+    }
+  } else if (level === 2) {
+    if (roll < 0.30) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 36, h: 36, type: "spike" };
+    } else if (roll < 0.55) {
+      const count = randInt(2, 3);
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 36 * count + 8 * (count - 1), h: 36, type: "spike_group" };
+    } else if (roll < 0.75) {
+      const pw = randInt(70, 140);
+      const platformY = GROUND_Y - randInt(90, 150);
+      newObs = { x: CANVAS_WIDTH + 60, y: platformY, w: pw, h: 20, type: "platform" };
+      coinItems_addAbovePlatform(state, CANVAS_WIDTH + 60, platformY, pw);
+    } else {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 80, h: 36, type: "double_spike" };
+    }
+  } else if (level === 3) {
+    if (roll < 0.20) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 36, h: 36, type: "spike" };
+    } else if (roll < 0.40) {
+      const count = randInt(2, 4);
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 36 * count + 8 * (count - 1), h: 36, type: "spike_group" };
+    } else if (roll < 0.55) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 70, w: 36, h: 70, type: "high_spike" };
+    } else if (roll < 0.70) {
+      const pw = randInt(60, 120);
+      const platformY = GROUND_Y - randInt(100, 160);
+      newObs = { x: CANVAS_WIDTH + 60, y: platformY, w: pw, h: 20, type: "platform" };
+      coinItems_addAbovePlatform(state, CANVAS_WIDTH + 60, platformY, pw);
+    } else {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 80, h: 36, type: "double_spike" };
+    }
+  } else if (level === 4) {
+    if (roll < 0.15) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 36, h: 36, type: "spike" };
+    } else if (roll < 0.35) {
+      const count = randInt(3, 4);
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 36 * count + 8 * (count - 1), h: 36, type: "spike_group" };
+    } else if (roll < 0.50) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 80, w: 36, h: 80, type: "high_spike" };
+    } else if (roll < 0.62) {
+      const pw = randInt(60, 110);
+      const platformY = GROUND_Y - randInt(100, 170);
+      newObs = { x: CANVAS_WIDTH + 60, y: platformY, w: pw, h: 20, type: "platform" };
+      coinItems_addAbovePlatform(state, CANVAS_WIDTH + 60, platformY, pw);
+    } else if (roll < 0.78) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 116, h: 36, type: "triple_spike" };
+    } else {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 90, w: 36, h: 90, type: "stacked" };
+    }
+  } else {
+    if (roll < 0.10) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 36, h: 36, type: "spike" };
+    } else if (roll < 0.30) {
+      const count = randInt(3, 5);
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 36 * count + 8 * (count - 1), h: 36, type: "spike_group" };
+    } else if (roll < 0.48) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 90, w: 36, h: 90, type: "high_spike" };
+    } else if (roll < 0.60) {
+      const pw = randInt(60, 100);
+      const platformY = GROUND_Y - randInt(110, 180);
+      newObs = { x: CANVAS_WIDTH + 60, y: platformY, w: pw, h: 20, type: "platform" };
+      coinItems_addAbovePlatform(state, CANVAS_WIDTH + 60, platformY, pw);
+    } else if (roll < 0.75) {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 36, w: 116, h: 36, type: "triple_spike" };
+    } else {
+      newObs = { x: CANVAS_WIDTH + 60, y: GROUND_Y - 100, w: 36, h: 100, type: "stacked" };
+    }
   }
 
   if (newObs) {
     const last = state.obstacles[state.obstacles.length - 1];
-    if (!last || last.x < CANVAS_WIDTH - 50) {
+    const minGap = Math.max(30, 80 - level * 10);
+    if (!last || last.x < CANVAS_WIDTH - minGap) {
       state.obstacles.push(newObs);
     }
   }
@@ -182,23 +252,6 @@ function spawnPowerup(state: GameState): void {
   });
 }
 
-function spawnParticles(state: GameState, x: number, y: number, count: number, colors: string[]): void {
-  for (let i = 0; i < count; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 2 + Math.random() * 5;
-    state.particles.push({
-      x,
-      y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 2,
-      life: 1,
-      maxLife: 1,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      size: 3 + Math.random() * 5,
-    });
-  }
-}
-
 function rectsOverlap(
   ax: number, ay: number, aw: number, ah: number,
   bx: number, by: number, bw: number, bh: number,
@@ -233,7 +286,8 @@ export function jump(state: GameState): void {
     }
     state.jumpsLeft--;
     state.onGround = false;
-    spawnParticles(state, state.playerX + PLAYER_SIZE / 2, state.playerY + PLAYER_SIZE, 6, [COLORS.player, "#fff"]);
+    const theme = LEVEL_THEMES[Math.min(state.level - 1, 4)];
+    spawnParticles(state, state.playerX + PLAYER_SIZE / 2, state.playerY + PLAYER_SIZE, 6, [...theme.particleColors, COLORS.player]);
   }
 }
 
@@ -248,18 +302,30 @@ export function tick(state: GameState): GameState {
 
   if (s.shakeTimer > 0) s.shakeTimer--;
   if (s.invincibleTimer > 0) s.invincibleTimer--;
+  if (s.levelUpTimer > 0) s.levelUpTimer--;
+  if (s.lightningTimer > 0) s.lightningTimer--;
   if (s.hasShield && s.shieldTimer > 0) {
     s.shieldTimer--;
     if (s.shieldTimer === 0) s.hasShield = false;
   }
 
-  s.score += Math.ceil(s.scrollSpeed * 0.5);
+  const theme = LEVEL_THEMES[Math.min(s.level - 1, 4)];
 
+  s.score += Math.ceil(s.scrollSpeed * 0.5);
   s.scrollSpeed = Math.min(SCROLL_SPEED_MAX, SCROLL_SPEED_INITIAL + s.distance * SCROLL_SPEED_INCREASE);
 
-  if (s.levelDistance > 500) {
-    s.level = Math.min(5, s.level + 1);
+  if (s.levelDistance >= LEVEL_DISTANCE && s.level < 5) {
+    s.level = s.level + 1;
     s.levelDistance = 0;
+    s.levelUpTimer = 120;
+    s.bgElements = makeBgElements(s.level);
+    s.stars = makeStars();
+    spawnLevelUpParticles(s);
+  }
+
+  if (s.level === 5 && s.frame % 180 === 0) {
+    s.lightningTimer = 12;
+    s.lightningX = 100 + Math.random() * (CANVAS_WIDTH - 200);
   }
 
   s.playerVY += GRAVITY;
@@ -280,10 +346,10 @@ export function tick(state: GameState): GameState {
     twinkle: star.twinkle + star.twinkleSpeed,
   }));
 
-  s.clouds = s.clouds.map(cloud => {
-    let nx = cloud.x - cloud.speed;
-    if (nx + cloud.width < 0) nx = CANVAS_WIDTH + 50;
-    return { ...cloud, x: nx };
+  s.bgElements = s.bgElements.map(el => {
+    let nx = el.x - el.speed * (s.scrollSpeed * 0.18);
+    if (nx + el.w < 0) nx = CANVAS_WIDTH + el.w;
+    return { ...el, x: nx, phase: el.phase + 0.02 };
   });
 
   s.obstacles = s.obstacles
@@ -307,22 +373,23 @@ export function tick(state: GameState): GameState {
       x: p.x + p.vx,
       y: p.y + p.vy,
       vy: p.vy + 0.15,
-      life: p.life - 0.035,
+      life: p.life - 0.032,
       size: p.size * 0.97,
     }))
     .filter(p => p.life > 0 && p.size > 0.5);
 
-  const obstacleInterval = Math.max(40, 90 - s.level * 8);
+  const obstacleInterval = Math.max(35, 95 - s.level * 10);
   if (s.frame % obstacleInterval === 0) {
     spawnObstacle(s);
   }
 
-  const coinInterval = Math.max(70, 120 - s.level * 5);
-  if (s.frame % coinInterval === 0 && Math.random() < 0.4) {
+  const coinInterval = Math.max(65, 120 - s.level * 6);
+  if (s.frame % coinInterval === 0 && Math.random() < 0.45) {
     spawnCoinRow(s);
   }
 
-  if (s.frame % 300 === 0 && Math.random() < 0.3) {
+  const powerupInterval = Math.max(200, 350 - s.level * 20);
+  if (s.frame % powerupInterval === 0 && Math.random() < 0.35) {
     spawnPowerup(s);
   }
 
@@ -384,7 +451,7 @@ export function tick(state: GameState): GameState {
           s.combo = 0;
           s.shakeTimer = 20;
           s.invincibleTimer = 90;
-          spawnParticles(s, px + PLAYER_SIZE / 2, py + PLAYER_SIZE / 2, 20, [COLORS.explosion1, COLORS.explosion2, COLORS.explosion3]);
+          spawnParticles(s, px + PLAYER_SIZE / 2, py + PLAYER_SIZE / 2, 22, theme.particleColors);
           if (s.lives <= 0) {
             s.dead = true;
             s.running = false;
